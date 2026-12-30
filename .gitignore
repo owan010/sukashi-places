@@ -1,0 +1,4 @@
+places.tsv*
+latest.txt
+*.pbf
+__pycache__/
