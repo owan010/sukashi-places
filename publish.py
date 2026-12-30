@@ -13,6 +13,7 @@ import sys
 # 最初の版の件数のおよそ 9 割。はじめの 1 回だけでなく、少しずつ減り続けたときの歯止めにもなる。
 MIN_COUNTS = {"M": 12_000, "S": 7_700, "T": 140_000, "B": 5_000}
 MAX_DROP = 0.05
+MAX_BYTES = 12_000_000  # スマホが毎月受け取るので、大きくしすぎない
 MUST_HAVE = [
     ("富士山", "M", 35.36, 138.73), ("高尾山", "M", 35.625, 139.243),
     ("東京駅", "S", 35.681, 139.767), ("新宿駅", "S", 35.690, 139.700), ("大阪駅", "S", 34.702, 135.495),
@@ -51,6 +52,8 @@ def main():
         sys.exit("\n".join(found))
 
     packed = gzip.compress(text, 9, mtime=0)
+    if len(packed) > MAX_BYTES:
+        sys.exit(f"大きすぎる: {len(packed):,} bytes")
     digest = hashlib.sha256(packed).hexdigest()
     today = datetime.date.today().isoformat()
     pathlib.Path("places.tsv.gz").write_bytes(packed)

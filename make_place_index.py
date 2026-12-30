@@ -6,7 +6,7 @@
 
 1 行に 1 か所、タブ区切りで次を並べる。
   検索用の名前(「|」区切り) 名前 地名 種類 緯度 経度 知名度 東西の半分 南北の半分 高さ 階数 輪郭
-種類は M=山、B=光の柱、S=駅、T=建物や敷地。輪郭は中心からの東・北(m)を「,」と「;」で並べる。
+種類は M=山、B=光の柱(公園や湖は輪郭も)、S=駅、T=建物や敷地。輪郭は中心からの東・北(m)を「,」と「;」で並べる。
 """
 import collections
 import math
@@ -45,7 +45,11 @@ def kind_of(tags):
         return "S"
     if natural in ("cape", "cave_entrance") or tags.get("waterway") == "waterfall":
         return "B"
-    if known and (natural in ("water", "beach", "bay") or tags.get("leisure") in ("park", "garden")):
+    if known and natural in ("water", "beach", "bay") or tags.get("leisure") in ("park", "garden"):
+        return "B"
+    # 銅像や記念碑は、近くの建物と取り違えないように、その場所だけを示す。
+    if (known and (tags.get("tourism") == "artwork" or tags.get("historic") in ("memorial", "monument"))
+            and "building" not in tags and not number(tags.get("height"))):
         return "B"
     if tags.get("aeroway") == "aerodrome":
         return "B"
@@ -78,11 +82,16 @@ Place = collections.namedtuple(
     "Place", "keys name kind lat lon fame half_east half_north height levels outline")
 
 
-def outline_of(ring, lat, lon):
+def outline_of(ring, lat, lon, tolerance=1, max_points=40, max_tolerance=1):
+    """中心からの m で表した輪郭。角が多すぎれば、[max_tolerance] m のずれまで許して減らす。"""
     kx = METERS_PER_DEGREE * math.cos(math.radians(lat))
     shape = Polygon([((x - lon) * kx, (y - lat) * METERS_PER_DEGREE) for x, y in ring])
-    points = list(shape.simplify(1).exterior.coords)[:-1]
-    return ";".join(f"{x:.0f},{y:.0f}" for x, y in points) if 3 <= len(points) <= 40 else ""
+    while tolerance <= max_tolerance:
+        points = list(shape.simplify(tolerance).exterior.coords)[:-1]
+        if len(points) <= max_points:
+            return ";".join(f"{x:.0f},{y:.0f}" for x, y in points) if len(points) >= 3 else ""
+        tolerance *= 2
+    return ""
 
 
 def place_of(obj):
@@ -101,7 +110,7 @@ def place_of(obj):
         rings = [[(n.lon, n.lat) for n in ring] for ring in obj.outer_rings()]
         if not rings:
             return None  # 輪郭が壊れている
-        ring = max(rings, key=len)
+        ring = max(rings, key=lambda r: Polygon(r).area)
         xs, ys = zip(*(p for r in rings for p in r))
         lat, lon = (min(ys) + max(ys)) / 2, (min(xs) + max(xs)) / 2
         half_east = (max(xs) - min(xs)) / 2 * METERS_PER_DEGREE * math.cos(math.radians(lat))
@@ -112,6 +121,14 @@ def place_of(obj):
         is_building = "building" in tags or "building:part" in tags or height
         if not obj.is_node() and is_building and (height or levels):
             outline = outline_of(ring, lat, lon)
+    if kind == "B" and not obj.is_node():
+        # 柱は敷地の中に立てる。曲がった形では、真ん中が敷地の外になることがある。
+        shape = Polygon(ring)
+        middle = Point(lon, lat)
+        if shape.is_valid and not shape.contains(middle):
+            middle = shape.representative_point()
+        lon, lat = middle.x, middle.y
+        outline = outline_of(ring, lat, lon, tolerance=2, max_points=24, max_tolerance=500)
     names = [name] + [n for k in OTHER_NAMES for n in tags.get(k, "").split(";")]
     keys = list(dict.fromkeys(k for k in map(search_key, names) if k))
     if kind == "S":  # 山や施設と同じ名前の駅が、その名前そのものとして見つからないようにする

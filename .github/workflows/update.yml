@@ -39,7 +39,7 @@ jobs:
           osmium tags-filter japan-latest.osm.pbf -o places.osm.pbf \
             natural=peak,volcano,hill,cape,cave_entrance,water,beach,bay waterway=waterfall \
             railway=station,halt aeroway=aerodrome historic \
-            tourism=attraction,museum,theme_park,zoo,aquarium \
+            tourism=attraction,museum,theme_park,zoo,aquarium,artwork \
             amenity=place_of_worship,hospital,university,college,school,townhall,theatre,conference_centre,exhibition_centre,events_venue,library,courthouse \
             man_made=tower,lighthouse,chimney,observatory shop=mall,department_store \
             leisure=park,garden,stadium office=government \
